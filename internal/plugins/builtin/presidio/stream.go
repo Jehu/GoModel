@@ -11,8 +11,8 @@ import (
 // buffers the whole stream for block and respond so the decision is taken
 // on the assembled completion before anything reaches the client.
 func (p *Plugin) StreamPolicy() pluginapi.StreamPolicy {
-	switch p.action {
-	case ActionBlock, ActionRespond:
+	switch {
+	case p.action == ActionBlock, p.action == ActionRespond, p.unmapped == UnmappedBlock, p.unmapped == UnmappedWarn:
 		return pluginapi.StreamPolicy{Mode: pluginapi.StreamBuffer}
 	default:
 		return pluginapi.StreamPolicy{Mode: pluginapi.StreamTransform, LookbehindChars: p.lookbehind, MinChunkChars: p.streamChunk}

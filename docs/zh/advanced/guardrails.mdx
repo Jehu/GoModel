@@ -536,6 +536,8 @@ docker run -d -p 5002:3000 ghcr.io/data-privacy-stack/presidio-analyzer:latest
 | `restore_roles` | 否 | `["user", "assistant", "tool"]` | 其值会被还原的提示词角色。在设置了此项的实例上生效（无论是 prompt 还是 response 阶段）；如果两者都设置了，角色必须同时出现在两个列表中。 |
 | `restore_tools` | 否 | 全部 | 调用参数中会还原值的工具（函数名）。其余工具保留占位符。 |
 | `restore_tools_exclude` | 否 | | 即使被 `restore_tools` 选中，调用参数仍保留占位符的工具。 |
+| `unmapped` | 否 | `allow` | 对于响应中 restore 无法解析的占位符——模型编造的，或响应阶段为请求从未映射的值分配的——在回复和工具调用参数中的处理方式：`allow` 保留它（客户端会看到占位符），`warn` 放行文本并记录 `unmapped`，`block` 以 `message` 拒绝（代码 `presidio_unmapped`），`replace` 将其替换为 `unmapped_text`。需要 `restore`。`restore_tools_exclude` 中的工具保留其占位符且不计入。 |
+| `unmapped_text` | 否 | | `replace` 时替代未解析占位符的内容；留空则删除。 |
 | `message` | 否 | `Request blocked: it contains personal data` | `block` 的错误消息、`respond` 的助手回复、`warn` 的请求日志备注。 |
 | `block_status` | 否 | 阶段默认值 | `block` 使用的单个 HTTP 状态码，范围为 400 到 599。为空时，提示词被拦截返回 400，响应被拦截返回 502。 |
 | `stream_chunk` | 否 | `256` | 在分析器运行前收集的流式文本（或工具调用参数）字符数，使其能看到完整句子，并且每个分块只运行一次。客户端每次最多等待这么多文本。 |
@@ -586,6 +588,8 @@ prompt 阶段的实例需要 `restore` 才能记录值；执行还原的实例�
 
 会对 HTML 进行清洗的 Markdown 渲染器可能会隐藏回复中残留的占位符（模型自行编造的，或来自系统提示词的）。设置
 `placeholder_format: "[{entity}_{n}]"` 可让它们保持可见。处理同一请求的多个实例共享占位符，格式以第一个运行的实例为准，因此请为它们设置相同的格式。
+
+**未解析的占位符。** 响应中 restore 无法解析的占位符会原样到达客户端：模型编造的、客户端带回但请求中没有其值的，或响应阶段为请求从未映射的值分配的（明文写入的 `bob@example.com` 会变成没有任何东西能还原的 `<EMAIL_ADDRESS_2>`）。`unmapped` 决定如何处理它——在回复和工具调用参数中：`block` 拒绝响应（`presidio_unmapped`，附带 `message`），`replace` 将其替换为 `unmapped_text`，`warn` 放行并记录数量。只有响应阶段会做决定；提示词中形状类似占位符的文本保持不变，`restore_tools_exclude` 中的工具保留其占位符且不计入。在流中使用 `replace` 时，跨 delta 拆分的占位符在其窗口关闭时被替换。
 
 **哈希标识符。** `placeholder_format: "<{entity}_{id}>"` 写入
 `<PERSON_x7k2p5q4m3ab>`：标识符是实体类型和值在 `id_salt` 下的 HMAC，因此模型无法通过延续序列生成有效的标识符；模型编造的标识符不代表任何值，除非恰好等于请求中某个值的标识符（约 10^18 分之一）；只要值再次出现且密钥不变，客户端带入后续请求的占位符就能再次还原。没有密钥就无法从标识符反推任何内容；标识符隐藏的是值而非相等性——同一个值在每个请求中都有相同的标识符，看到两者的人可以判断它们相同，同一个值在不同实体类型下有不同的标识符。标识符为 60 位；要让两个不同的值有均等的机会碰撞，需要大约 12.6 亿个值。每个占位符比编号占位符多消耗约四个 token。`id_salt` 周围的空白字符不属于密钥。

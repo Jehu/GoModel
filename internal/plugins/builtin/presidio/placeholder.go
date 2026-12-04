@@ -1,6 +1,7 @@
 package presidio
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -237,4 +238,56 @@ func (f *placeholderFormat) matchKey(text string, loc []int) string {
 // mayContain reports whether text may hold a placeholder, cheaply.
 func (f *placeholderFormat) mayContain(text string) bool {
 	return strings.ContainsAny(text, f.hints)
+}
+
+// rx is the placeholder pattern for text, or for raw JSON text where
+// the punctuation may be \u-escaped.
+func (f *placeholderFormat) rx(raw bool) *regexp.Regexp {
+	if raw {
+		return f.json
+	}
+	return f.text
+}
+
+// countIn counts the placeholders in text in any spelling.
+func (f *placeholderFormat) countIn(text string, raw bool) int {
+	if !f.mayContain(text) {
+		return 0
+	}
+	return len(f.rx(raw).FindAllStringSubmatchIndex(text, -1))
+}
+
+// replaceAll swaps every placeholder in text for replacement, in any
+// spelling. raw writes the replacement JSON-escaped and leaves a match
+// whose backslash is itself escaped alone: that is literal text.
+func (f *placeholderFormat) replaceAll(text, replacement string, raw bool) string {
+	if !f.mayContain(text) {
+		return text
+	}
+	matches := f.rx(raw).FindAllStringSubmatchIndex(text, -1)
+	if len(matches) == 0 {
+		return text
+	}
+	if raw {
+		encoded, err := json.Marshal(replacement)
+		if err != nil {
+			return text
+		}
+		replacement = string(encoded[1 : len(encoded)-1])
+	}
+	var b strings.Builder
+	last := 0
+	for _, loc := range matches {
+		if raw && text[loc[0]] == '\\' && escapedAt(text, loc[0]) {
+			continue
+		}
+		b.WriteString(text[last:loc[0]])
+		b.WriteString(replacement)
+		last = loc[1]
+	}
+	if last == 0 {
+		return text
+	}
+	b.WriteString(text[last:])
+	return b.String()
 }
