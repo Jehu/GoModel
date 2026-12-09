@@ -708,6 +708,13 @@ docker run -d -p 5002:3000 ghcr.io/data-privacy-stack/presidio-analyzer:latest
 | `stream_chunk` | Nein | `256` | Anzahl der Zeichen gestreamten Texts (oder Tool-Call-Argumente), die gesammelt werden, bevor der Analyzer darauf läuft, damit er ganze Sätze sieht und einmal pro Chunk läuft. Der Client wartet jeweils höchstens auf diese Textmenge. |
 | `stream_lookbehind` | Nein | `64` | Anzahl der Zeichen gestreamten Texts (oder Tool-Call-Argumente), die zurückgehalten werden, damit ein Wert oder Platzhalter, der über zwei Chunks verteilt ist, trotzdem verarbeitet wird. Höchstens 4096. |
 
+Scheitert eine gepufferte Antwort mit `fail_mode: closed` an einem wiederholten
+JSON-Schlüssel in Tool-Argumenten, endet der Stream mit dem Code
+`duplicate_tool_argument_key`. Die gesamte Completion einschließlich aller
+Tool-Aufrufe wird zurückgehalten. Ein Agent darf begrenzt eine korrigierte
+Completion mit eindeutigen Schlüsseln anfordern, aber niemals die verworfenen
+Aufrufe ausführen. Andere Plugin-Fehler liefern weiterhin `plugin_failure`.
+
 Jeder Text-Part wird einzeln analysiert (je ein Analyzer-Aufruf, bis zu acht
 gleichzeitig), sodass der Analyzer nie die gesamte Unterhaltung als einen Text
 sieht und seine eigenen Limits pro Part gelten. Das Detail im Request-Log erfasst

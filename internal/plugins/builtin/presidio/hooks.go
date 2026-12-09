@@ -388,7 +388,7 @@ func argsJob(u unit, args json.RawMessage, g grant, set func(json.RawMessage) er
 	tree, inputs, ok := argStrings(args)
 	if !ok {
 		if jsonargs.RepeatsKey(args) {
-			return job{}, false, fmt.Errorf("%s: tool-call arguments repeat an object key, so their string values cannot be analyzed one by one", Name)
+			return job{}, false, fmt.Errorf("%s: %w", Name, jsonargs.ErrRepeatedKey)
 		}
 		return job{}, false, nil
 	}

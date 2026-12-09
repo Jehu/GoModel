@@ -13,6 +13,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/enterpilot/gomodel/internal/plugins/jsonargs"
 	"github.com/enterpilot/gomodel/pluginapi"
 	"github.com/enterpilot/gomodel/pluginapi/plugintest"
 	"github.com/stretchr/testify/assert"
@@ -1153,11 +1154,13 @@ func TestRepeatedKeyArgumentsFailThePhase(t *testing.T) {
 	x.Response.Choices[0].Message.Parts = []pluginapi.Part{call("c1")}
 	_, err := p.OnResponse(context.Background(), x)
 	require.ErrorContains(t, err, "repeat an object key")
+	require.ErrorIs(t, err, jsonargs.ErrRepeatedKey)
 
 	x = plugintest.Exchange(plugintest.Prompt(plugintest.Text(pluginapi.RoleAssistant, "m1", "")), nil)
 	x.Prompt.Message("m1").Parts = append(x.Prompt.Message("m1").Parts, call("c2"))
 	_, err = p.OnPrompt(context.Background(), x)
 	require.ErrorContains(t, err, "repeat an object key")
+	require.ErrorIs(t, err, jsonargs.ErrRepeatedKey)
 
 	// Arguments that are simply not JSON object or array are not an error.
 	x = plugintest.Exchange(nil, plugintest.Completion(""))

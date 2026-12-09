@@ -6,9 +6,14 @@ package jsonargs
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"sort"
 )
+
+// ErrRepeatedKey identifies ambiguous tool-call arguments without including
+// keys or values from the provider response in a client-facing error.
+var ErrRepeatedKey = errors.New("tool-call arguments repeat an object key, so their string values cannot be analyzed one by one")
 
 // Strings decodes tool-call arguments and returns their string values in
 // document order (object keys sorted), so each can be handled on its own

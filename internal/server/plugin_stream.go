@@ -13,6 +13,7 @@ import (
 	"github.com/enterpilot/gomodel/internal/core"
 	"github.com/enterpilot/gomodel/internal/plugins"
 	"github.com/enterpilot/gomodel/internal/plugins/exchange"
+	"github.com/enterpilot/gomodel/internal/plugins/jsonargs"
 	"github.com/enterpilot/gomodel/internal/streaming"
 	"github.com/enterpilot/gomodel/pluginapi"
 )
@@ -198,6 +199,29 @@ func blockedStream(d pluginapi.Decision, usage any) error {
 	return &streamBlocked{decision: d, usage: usage}
 }
 
+// bufferedPluginFinisher translates plugin outcomes only after the entire
+// completion has been checked. A refused completion never replays its bytes.
+func bufferedPluginFinisher(dialect streamDialect, run func(*pluginapi.Completion) (plugins.Outcome, error)) streaming.Finisher {
+	codec := dialect.codec()
+	return func(events []streaming.Event, _ []byte) ([]byte, error) {
+		replay, err := dialect.finish(events, run)
+		if errors.Is(err, jsonargs.ErrRepeatedKey) {
+			// No provider text is safe to replay. Identify this one shape
+			// error so an agent can regenerate, never silently pick a value.
+			return concatChunks(codec.Terminate(streaming.Termination{
+				ErrorCode:    "duplicate_tool_argument_key",
+				ErrorMessage: "Tool-call arguments contain a repeated JSON object key. The entire completion was withheld; no tool calls from it may be executed. Generate a new call with each key exactly once.",
+			})), nil
+		}
+		if blocked, ok := errors.AsType[*streamBlocked](err); ok {
+			termination := terminationFor(blocked.decision)
+			termination.Usage = blocked.usage
+			return concatChunks(codec.Terminate(*termination)), nil
+		}
+		return replay, err
+	}
+}
+
 // inFlightInstance is a stream instance driven event by event; observe says
 // its replace and drop decisions are ignored.
 type inFlightInstance struct {
@@ -252,17 +276,9 @@ func (s *translatedInferenceService) wrapPluginStream(ctx context.Context, workf
 	}
 	if !chains.Response.Empty() || len(buffered) > 0 {
 		codec := dialect.codec()
-		finisher := func(events []streaming.Event, _ []byte) ([]byte, error) {
-			replay, err := dialect.finish(events, func(completion *pluginapi.Completion) (plugins.Outcome, error) {
-				return ps.runResponse(completion, buffered)
-			})
-			if blocked, ok := errors.AsType[*streamBlocked](err); ok {
-				termination := terminationFor(blocked.decision)
-				termination.Usage = blocked.usage
-				return concatChunks(codec.Terminate(*termination)), nil
-			}
-			return replay, err
-		}
+		finisher := bufferedPluginFinisher(dialect, func(completion *pluginapi.Completion) (plugins.Outcome, error) {
+			return ps.runResponse(completion, buffered)
+		})
 		stream = streaming.NewBufferedSSEStream(ctx, stream, codec, finisher, streaming.BufferOptions{
 			MaxBytes: maxBuffer,
 			OnError:  ps.reportError("buffer"),
