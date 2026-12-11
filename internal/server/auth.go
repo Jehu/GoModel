@@ -165,6 +165,7 @@ func NewAuthMiddleware(cfg AuthMiddlewareConfig) echo.MiddlewareFunc {
 					return writeGatewayError(c, authErr)
 				}
 				if masterKey != "" && subtle.ConstantTimeCompare([]byte(token), []byte(masterKey)) == 1 {
+					markDebugDumpAuthenticated(c)
 					requestlog.EnrichEntryWithAuthMethod(c, requestlog.AuthMethodMasterKey)
 					setInteractionContinuationAllowed(c, true)
 					setUnlimitedAPIAccess(c)
@@ -177,6 +178,7 @@ func NewAuthMiddleware(cfg AuthMiddlewareConfig) echo.MiddlewareFunc {
 					if err == nil {
 						applyAuthKeyResult(c, authResult, userPathHeaderName)
 						restrictSecretReferences(c, masterKey)
+						markDebugDumpAuthenticated(c)
 						return next(c)
 					}
 
@@ -205,6 +207,7 @@ func NewAuthMiddleware(cfg AuthMiddlewareConfig) echo.MiddlewareFunc {
 					return writeGatewayError(c, extensionAuthenticationError(c))
 				}
 				restrictSecretReferences(c, masterKey)
+				markDebugDumpAuthenticated(c)
 				return next(c)
 			}
 

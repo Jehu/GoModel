@@ -83,7 +83,7 @@ func clearAllConfigEnvVars(t *testing.T) {
 		"LOGGING_ENABLED", "LOGGING_LOG_BODIES", "LOGGING_LOG_REVISION_BODIES", "LOGGING_LOG_GUARDRAIL_STEPS", "LOGGING_LOG_HEADERS",
 		"LOGGING_LOG_AUDIO_BODIES", "LOGGING_LOG_EMBEDDING_BODIES", "LOGGING_LOG_IMAGE_BODIES", "LOGGING_LOG_IMAGE_BODIES_SCOPE",
 		"LOGGING_ONLY_MODEL_INTERACTIONS", "LOGGING_BUFFER_SIZE",
-		"LOGGING_FLUSH_INTERVAL", "LOGGING_RETENTION_DAYS",
+		"LOGGING_FLUSH_INTERVAL", "LOGGING_RETENTION_DAYS", "LOGGING_DEBUG_DUMP_DIR",
 		"USAGE_ENABLED", "ENFORCE_RETURNING_USAGE_DATA",
 		"USAGE_PRICING_RECALCULATION_ENABLED", "USAGE_RESPONSE_COST_ENABLED",
 		"PRICING_BILL_CACHE_HITS",
@@ -570,6 +570,34 @@ func TestLoadBudgetsEnabledDisablesBudgetsWhenUsageTrackingDisabledWithoutSeedBu
 		require.NoError(t, err)
 		require.False(t, result.Config.Budgets.Enabled)
 	})
+}
+
+func TestLoadDebugDumpDir(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		yaml string
+		env  *string
+		want string
+	}{
+		{name: "off by default"},
+		{name: "yaml independent of logging", yaml: "logging:\n  enabled: false\n  log_bodies: false\n  debug_dump_dir: /private/dumps\n", want: "/private/dumps"},
+		{name: "env", env: new("/env/dumps"), want: "/env/dumps"},
+		{name: "env overrides yaml", yaml: "logging:\n  debug_dump_dir: /yaml/dumps\n", env: new("/env/dumps"), want: "/env/dumps"},
+		{name: "empty env is off", env: new("")},
+		{name: "empty env preserves yaml", yaml: "logging:\n  debug_dump_dir: /yaml/dumps\n", env: new(""), want: "/yaml/dumps"},
+		{name: "empty yaml is off", yaml: "logging:\n  debug_dump_dir: \"\"\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			clearAllConfigEnvVars(t)
+			withTempDir(t, func(dir string) {
+				if tt.env != nil {
+					t.Setenv("LOGGING_DEBUG_DUMP_DIR", *tt.env)
+				}
+				result := loadConfigYAML(t, dir, tt.yaml)
+				assert.Equal(t, tt.want, result.Config.Logging.DebugDumpDir)
+			})
+		})
+	}
 }
 
 func TestLoadUsageResponseCost(t *testing.T) {

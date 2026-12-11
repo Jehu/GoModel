@@ -141,6 +141,7 @@ func (b *bootstrap) initServerConfig() error {
 
 	allowPassthroughV1Alias := appCfg.Server.AllowPassthroughV1Alias
 	serverCfg := &server.Config{
+		DebugDumpDir:                    appCfg.Logging.DebugDumpDir,
 		BasePath:                        appCfg.Server.BasePath,
 		MasterKey:                       appCfg.Server.MasterKey,
 		MasterKeyDisabled:               appCfg.Server.MasterKeyDisabled,

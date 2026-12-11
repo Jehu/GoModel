@@ -80,7 +80,7 @@ func (c *Client) doHTTPRequest(ctx context.Context, req Request) (*http.Response
 		return nil, err
 	}
 
-	resp, err := httpclient.Do(c.httpClient, httpReq)
+	resp, err := httpclient.Do(c.debugDumpHTTPClient(httpReq.Context(), req), httpReq)
 	if err != nil {
 		logTransportError("provider request failed", c.config.ProviderName, req.Endpoint, err)
 		return nil, core.NewProviderError(c.config.ProviderName, providerErrorStatusCode(err), transportErrorMessage(err), err)

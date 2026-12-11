@@ -311,6 +311,17 @@ media:
 
 logging:
   enabled: true
+  # Independent plaintext diagnostics; empty = off. Restart after changing.
+  # Authenticated external POST /v1/chat/completions only (JSON/SSE), not no-auth
+  # mode or internal model calls. Bodies may include PII rejected by guardrails.
+  debug_dump_dir: "" # env: LOGGING_DEBUG_DUMP_DIR; e.g. /debug-dumps
+  # Empty ENV does not clear a YAML directory; clear this value too to disable.
+  # Directories 0700, files 0600; operator-managed access, disk usage and deletion.
+  # No encryption/auto-cleanup; disabling leaves existing dumps and logs alone.
+  # Containers: use a separate persistent mount writable by runtime UID 65532.
+  # upstream-NN pairs count visible RoundTrips (retry/failover/allowed redirects),
+  # not Go transport-internal retries. Existing read limits still apply; missing
+  # or invalid meta.json or complete=false means the capture is incomplete.
   log_bodies: true # WARNING: may contain sensitive data
   log_revision_bodies: true # store rewritten bodies from request rewriters and prompt guardrails (needs log_bodies)
   # log_guardrail_steps: true # one request log revision per editing prompt guardrail; false records the chain's edits as one revision

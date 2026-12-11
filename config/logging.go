@@ -4,6 +4,11 @@ import "strings"
 
 // LogConfig holds request logging configuration
 type LogConfig struct {
+	// DebugDumpDir enables plaintext body dumps for authenticated external chat
+	// requests, independently of Enabled and LogBodies. Empty (default) is off.
+	// Restart after changing; operators own access, retention and deletion.
+	DebugDumpDir string `yaml:"debug_dump_dir" env:"LOGGING_DEBUG_DUMP_DIR"`
+
 	// Enabled controls whether request logging is active
 	// Default: false
 	Enabled bool `yaml:"enabled" env:"LOGGING_ENABLED"`

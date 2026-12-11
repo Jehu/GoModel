@@ -41,8 +41,9 @@ import (
 
 // Server wraps the Echo server
 type Server struct {
-	echo    *echo.Echo
-	handler *Handler
+	echo        *echo.Echo
+	handler     *Handler
+	httpHandler http.Handler
 	// routes holds the API access group every route declared.
 	routes                  *routeAccess
 	responseCacheMiddleware *responsecache.ResponseCacheMiddleware
@@ -79,6 +80,7 @@ const (
 
 // Config holds server configuration options
 type Config struct {
+	DebugDumpDir                    string                                 // Optional: plaintext body dump directory for authenticated external chat requests
 	BasePath                        string                                 // URL path prefix where the app is mounted (default: /)
 	MasterKey                       string                                 // Optional: Master key for authentication
 	MasterKeyDisabled               bool                                   // Master key authentication turned off: require a credential and never open admin bootstrap
@@ -479,6 +481,9 @@ func New(provider core.RoutableProvider, cfg *Config) *Server {
 	// The body is read only once the caller is authenticated: a request
 	// without credentials must not make the gateway decompress or buffer it.
 	e.Use(requestDecompression(bodyLimitBytes))
+	if cfg != nil && cfg.DebugDumpDir != "" {
+		e.Use(debugDumpIngress(cfg.DebugDumpDir))
+	}
 	e.Use(RequestBodyCapture())
 
 	// Session identification runs after auth so session ids are scoped by the
@@ -718,6 +723,7 @@ func New(provider core.RoutableProvider, cfg *Config) *Server {
 	}
 	srv := &Server{
 		echo:                    e,
+		httpHandler:             e,
 		handler:                 handler,
 		routes:                  routes,
 		responseCacheMiddleware: rcm,
@@ -726,6 +732,9 @@ func New(provider core.RoutableProvider, cfg *Config) *Server {
 	}
 	if cfg != nil {
 		srv.tlsConfig = cfg.TLSConfig
+		if cfg.DebugDumpDir != "" {
+			srv.httpHandler = debugDumpHTTPHandler(e, basePath)
+		}
 	}
 	return srv
 }
@@ -757,6 +766,7 @@ func passthroughV1PrefixNormalizationEnabled(cfg *Config) bool {
 func (s *Server) Start(ctx context.Context, addr string) error {
 	sc := newGatewayStartConfig(addr)
 	sc.TLSConfig = s.tlsConfig
+	sc.BeforeServeFunc = s.beforeServe(sc.BeforeServeFunc)
 	return sc.Start(ctx, s.echo)
 }
 
@@ -780,7 +790,7 @@ func (s *Server) StartWithListener(ctx context.Context, listener net.Listener) e
 		served = tls.NewListener(served, s.tlsConfig)
 	}
 	sc := newGatewayStartConfigForListener(served)
-	configure := sc.BeforeServeFunc
+	configure := s.beforeServe(sc.BeforeServeFunc)
 	sc.BeforeServeFunc = func(server *http.Server) error {
 		if err := configure(server); err != nil {
 			return err
@@ -839,7 +849,7 @@ func (s *Server) Shutdown(_ context.Context) error {
 
 // ServeHTTP implements the http.Handler interface, allowing Server to be used with httptest
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.echo.ServeHTTP(w, r)
+	s.httpHandler.ServeHTTP(w, r)
 }
 
 func newGatewayStartConfig(addr string) echo.StartConfig {
